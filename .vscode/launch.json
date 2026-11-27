@@ -9,7 +9,7 @@
             "type": "debugpy",
             "request": "launch",
             "console": "integratedTerminal",
-            "program": "${file}"
+            "program": "domecky.py"
         }
     ]
 }

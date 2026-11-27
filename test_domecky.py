@@ -1,7 +1,11 @@
 from domecky import *
 import pytest
 
-vertices = [
+from graphObjects import InvalidSequenceException, Node, Sequence
+from graphics import colorToHex, rotate, scale, separateXf
+from graphs import calculateTreeWeights, checkSequence, checkTree, condenseTree, edgeDiff, extendSequence, extendSequenceRecurse, getNextEdgeOptions, sequenceAsEdges
+
+_vertices = [
     [0.1, 1.3], # 0
     [0.9, 1.3], # 1
     [0.5, 0.9], # 2
@@ -11,7 +15,7 @@ vertices = [
 ]
 
 # Edge vertices sorted by index
-edges = [
+__edges = [
     [0,1],
     [0,2],
     [0,3],
@@ -26,23 +30,23 @@ edges = [
 
 def testSeqGood():
     seq = [0,1,4,3,5,4,2,0,3,2,1]
-    assert checkSequence(seq, edges)
+    assert checkSequence(seq, __edges)
 
 def testSeqBad():
     seq = [0,1,0,1]
-    assert checkSequence(seq, edges) == False
+    assert checkSequence(seq, __edges) == False
 
 def testSeqRepetition():
     seq = [0,1,1,2,3]
-    assert checkSequence(seq, edges) == False
+    assert checkSequence(seq, __edges) == False
 
 def testSeqShort():
     seq = [2]
-    assert checkSequence(seq, edges)
+    assert checkSequence(seq, __edges)
 
 def testSeqShortBad():
     seq = [0,-5]
-    assert checkSequence(seq, edges) == False
+    assert checkSequence(seq, __edges) == False
 
 def testSeqAsEdges():
     seq = [0,1,2]
@@ -66,29 +70,29 @@ def testNextEdgesFromVertex():
     base = [0]
     available = [(0,1), (0,2), (0,3)]
 
-    assert sorted(available) == sorted(list(getNextEdgeOptions(base, edges)))
+    assert sorted(available) == sorted(list(getNextEdgeOptions(base, __edges)))
 
 def testNextEdges():
     base = [0,1]
     available = [(1,2), (1,4)]
 
-    assert sorted(available) == sorted(list(getNextEdgeOptions(base, edges)))
+    assert sorted(available) == sorted(list(getNextEdgeOptions(base, __edges)))
 
 def testSeqExtentions():
     seq = [0,1,2]
     available = [[0,1,2,0], [0,1,2,3], [0,1,2,4]]
 
-    assert sorted(available) == sorted(list(extendSequence(seq, edges)))
+    assert sorted(available) == sorted(list(extendSequence(seq, __edges)))
 
 def testAllExtentionsValid():
     seq = [0,1,2]
-    for extention in extendSequence(seq, edges):
-        assert checkSequence(extention, edges)
+    for extention in extendSequence(seq, __edges):
+        assert checkSequence(extention, __edges)
 
 def testCompletedSequenceIsLeaf():
     seq = [0,1,4,3,5,4,2,0,3,2,1]
 
-    assert extendSequenceRecurse(seq, edges) == (seq, [], 1)
+    assert extendSequenceRecurse(seq, __edges) == (seq, [], 1)
 
 def testEdgeDiff():
     all = [
@@ -111,8 +115,7 @@ def testEdgeDiff():
     assert sorted(available) == sorted(list(edgeDiff(all, used)))
 
 def testGeneratedSequencesValid():
-    for tree in genSequences(edges):
-        assert checkTree(tree, edges)
+        assert checkTree(generateTree(__edges), __edges)
 
 def testColorToHex():
     c = (1, 0, 0)
@@ -126,6 +129,11 @@ def testColorToHex2():
 
     assert colorToHex(c) == cs
 
+def testColorToHex3():
+    c = (0, 0, 1)
+    cs = "#0000ff"
+
+    assert colorToHex(c) == cs
 
 def testCalcTreeWeights():
     tree: Node[Sequence] = [[1], [
@@ -146,3 +154,37 @@ def testCalcTreeWeights():
     assert tree[1][0][2] == 1
     assert tree[1][1][2] == 2
     assert tree[2] == 3
+
+def testCondeseTree():
+    tree: Node[Sequence] = [[0], [
+        [[1], [
+            [[2], [], 1]
+        ], 1],
+        [[3], [
+            [[4], [
+                [[5], [], 1],
+                [[6], [], 1]
+            ], 2]
+        ], 2]
+    ], 3]
+
+    condesedTree: Node[Sequence] = [[0], [
+        [[2], [], 1],
+        [[4], [
+            [[5], [], 1],
+            [[6], [], 1]
+        ], 2]
+    ], 3]
+
+    assert condenseTree(tree) == condesedTree
+
+def testSeparateXf():
+    s = scale(2,3)
+    r = rotate(30)
+    t = shift(-1, 2)
+
+    s2, r2, t2 = separateXf(s @ r @ t)
+
+    assert s == s2
+    assert r == r2
+    assert t == t2

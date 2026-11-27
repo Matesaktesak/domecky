@@ -1,5 +1,7 @@
 from typing import List, Tuple
 
+import numpy as np
+
 class InvalidSequenceException(Exception):
     pass
 
@@ -8,6 +10,8 @@ type Sequence = List[Vertex]
 type Edge = Tuple[Vertex, Vertex]
 
 type Node[T] = Tuple[T, List[Node[T]], int|None]
+
+type TransformationMatrix = np.ndarray
 
 class HouseSignal(Exception):
     pass
