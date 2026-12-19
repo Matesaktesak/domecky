@@ -1,4 +1,4 @@
-from typing import Tuple
+from typing import Dict, List, Tuple, TypedDict
 import drawsvg as draw
 from drawsvg import Drawing
 import numpy as np
@@ -7,6 +7,8 @@ from numpy import sin, cos
 from coords import homoToNorm, normToHomo
 from graphObjects import Vertex, Edge, Node, Sequence, TransformationMatrix
 from graphs import calculateMaxSequenceLength, calculateTreeDepth, condenseTree, sequenceAsEdges
+
+type Color = Tuple[float, float, float]
 
 def shift(x,y):
     return np.array([
@@ -27,6 +29,13 @@ def rotate(ang):
         [ cos(ang), sin(ang), 0],
         [-sin(ang), cos(ang), 0],
         [        0,        0, 1]
+    ])
+
+def eye():
+    return np.array([
+        [1,0,0],
+        [0,1,0],
+        [0,0,1]
     ])
 
 def scaleUniform(s):
@@ -56,6 +65,21 @@ def colorToHex(color: Tuple[float, float, float]):
     string = hex(r + g + b)[2:]
 
     return '#' + string.zfill(6)
+
+class HouseTreeDiagramPalette(TypedDict):
+    arrowStart: Color
+    arrowEnd: Color
+    dot: Color
+    brace: Color
+
+def defaultPalette() -> HouseTreeDiagramPalette:
+    return {
+        "arrowStart": (1,0,0),
+        "arrowEnd": (0,0,1),
+        "dot": (0,0,0),
+        "skeleton": (0.1,0.1,0.1),
+        "brace": (0,0,0)
+    }
 
 def vertIdxToCoord(vertex: Vertex, vertexCoords):
     coords = vertexCoords[int(vertex)]
@@ -119,25 +143,30 @@ def drawArrow(d: Drawing, start, end, xf = np.eye(3), color = (1,0,0), stroke_wi
     d.append(vectLine([-0.5, 1, 1] @ xfArrow, [0.5, 0, 1] @ xfArrow, **lineArgs))
     d.append(vectLine([-0.5,-1, 1] @ xfArrow, [0.5, 0, 1] @ xfArrow, **lineArgs))
 
-def drawBrace(d: Drawing, xf: TransformationMatrix = np.eye(3), **kwargs):
+def drawBrace(d: Drawing, width: float = 1, xf: TransformationMatrix = np.eye(3), **kwargs):
     path = draw.Path(fill="none", **kwargs)
 
+    # Corner radius
+    cR = 0.1 if width > 0.4 else width/4
+
+    c = width/2
+
     points = [
-        [  0,   1, 1],
-        [  0, 0.6, 1],
-        [  0, 0.5, 1],
-        [0.1, 0.5, 1],
-        [0.4, 0.5, 1],
-        [0.5, 0.5, 1],
-        [0.5, 0.4, 1],
-        [0.5,   0, 1],
-        [0.5, 0.4, 1],
-        [0.5, 0.5, 1],
-        [0.6, 0.5, 1],
-        [0.9, 0.5, 1],
-        [  1, 0.5, 1],
-        [  1, 0.6, 1],
-        [  1,   1, 1]
+        [     0,       0.3, 1],
+        [     0, 0.15 + cR, 1],
+        [     0,      0.15, 1],
+        [    cR,      0.15, 1],
+        [c - cR,      0.15, 1],
+        [     c,      0.15, 1],
+        [     c, 0.15 - cR, 1],
+        [     c,         0, 1],
+        [     c, 0.15 - cR, 1],
+        [     c,      0.15, 1],
+        [c + cR,      0.15, 1],
+        [width - cR,  0.15, 1],
+        [ width,      0.15, 1],
+        [ width, 0.15 + cR, 1],
+        [ width,       0.3, 1]
     ]
 
     # Move points to their transformed locations
@@ -167,13 +196,13 @@ def drawBrace(d: Drawing, xf: TransformationMatrix = np.eye(3), **kwargs):
 
     
 
-def drawSequence(d: Drawing, sequence: Sequence, vertexCoords, maxSequenceLength: int, xf: np.ndarray = np.eye(3)):
-    startColor = np.array([1,0,0])
-    endColor = np.array([0,0,1])
+def drawSequence(d: Drawing, sequence: Sequence, vertexCoords, maxSequenceLength: int, xf: np.ndarray = np.eye(3), palette: HouseTreeDiagramPalette = defaultPalette()):
+    startColor = np.array(palette["arrowStart"])
+    endColor = np.array(palette["arrowEnd"])
 
     for i, edge in enumerate(sequenceAsEdges(sequence)):
         progress = float(i) / float(maxSequenceLength)
-        color = startColor * (1-progress) + endColor * progress
+        color = startColor * np.sqrt(1-progress) + endColor * np.sqrt(progress)
 
         start, end = edge
         start = vertIdxToCoord(start, vertexCoords)
@@ -188,41 +217,78 @@ def drawSequence(d: Drawing, sequence: Sequence, vertexCoords, maxSequenceLength
         # if(i == sequence[-1]):
         #     d.append(vectCircle(v @ xf, 0.09, fill=colorToHex(endColor)))
 
-        d.append(vectCircle(v @ xf, 0.05, fill='#000000'))
+        d.append(vectCircle(v @ xf, 0.05, fill=colorToHex(palette["dot"])))
+
+def drawSkeleton(d: Drawing, vertexCoords, edges: List[Edge], xf: np.ndarray = np.eye(3), palette: HouseTreeDiagramPalette = defaultPalette()):
+    for edge in edges:
+        start, end = edge
+        start = normToHomo(vertIdxToCoord(start, vertexCoords))
+        end = normToHomo(vertIdxToCoord(end, vertexCoords))
+
+        d.append(vectLine(start @ xf, end @ xf, color=colorToHex(palette["skeleton"]), stroke_width=0.05))
 
 class HouseTreeDiagram:
-    def __init__(self, houseTree: Node, vertexCoords):
+    def __init__(self, houseTree: Node, vertexCoords, graphEdges, invert=False):
         self.__vertexCoords = vertexCoords
         self.__houseTree = houseTree
         self.__maxSequenceLength = calculateMaxSequenceLength(houseTree)
+        self.__invert = invert
+        self.__graphEdges = graphEdges
 
-    def draw(self, drawing: Drawing, xf: TransformationMatrix = np.eye(3)):
-        self.__drawTree(drawing, self.__houseTree, xf)
+    def draw(self, drawing: Drawing, xf: TransformationMatrix = np.eye(3), palette: HouseTreeDiagramPalette = defaultPalette()):
+        self.__drawTree(drawing, self.__houseTree, xf, palette)
 
-    def __drawTree(self, d: Drawing, tree: Node, xf):
+    def __drawTree(self, d: Drawing, tree: Node, xf: TransformationMatrix, palette: HouseTreeDiagramPalette):
+        cellHeight = 2.4
+
+        # Move anchor for inverted tree
+        if(self.__invert):
+            xf = xf @ shift(0, -cellHeight)
+        
         xfM = xf
 
         # Don't draw this node if its the root
         if(len(tree[0]) > 0):
             if(len(tree[1])):
-                drawBrace(d,
-                    scale(tree[2]-0.2, 0.3) @ shift(0.1, 1.5) @ xf,
+                drawBrace(
+                    d,
+                    tree[2] - 0.2,
+                    ((scale(1,-1) @ shift(0.1, -0.5))
+                     if self.__invert
+                     else shift(0.1, 1.7)
+                    ) @ xf,
                     stroke_width = 0.03,
-                    stroke = "#000000"
+                    stroke = colorToHex(palette["brace"])
                 )
 
             # d.append(vectLine([0.1,1.5,1] @ xf, [tree[2]-0.1, 1.5, 1] @ xf, stroke="#000000", stroke_width="0.015"))
             # d.append(vectLine([0.1,1.8,1] @ xf, [0.1, 1.5, 1] @ xf, stroke="#000000", stroke_width="0.015"))
             # d.append(vectLine([tree[2]-0.1,1.8,1] @ xf, [tree[2]-0.1, 1.5, 1] @ xf, stroke="#000000", stroke_width="0.015"))
             # d.append(vectRect([0,0,1] @ xf, [tree[2], 1.8, 1] @ xf, stroke="#000000", stroke_width="0.01", fill="none"))
-            drawSequence(d, tree[0], self.__vertexCoords, self.__maxSequenceLength, shift((tree[2] - 1)/2,0) @ xf)
+            
+            drawSkeleton(
+                d,
+                self.__vertexCoords,
+                self.__graphEdges,
+                xf,
+                palette
+            )
+            
+            drawSequence(
+                d,
+                tree[0],
+                self.__vertexCoords,
+                self.__maxSequenceLength,
+                xf = shift((tree[2] - 1)/2,0) @ xf,
+                palette = palette
+            )
 
             # Only shift down if this node has been drawn
-            shiftRow = shift(0, 1.8)
+            shiftRow = shift(0, cellHeight) if not self.__invert else eye()
             xfM = shiftRow @ xf
 
         for child in tree[1]:
-            self.__drawTree(d, child, xfM)
+            self.__drawTree(d, child, xfM, palette)
 
             # Shift the next child right by however many leafs are on its branch
             xfM = xfM @ shift(child[2], 0)
