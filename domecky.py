@@ -122,7 +122,7 @@ def createPoster(vertexCoords, edges: List[Edge]):
         "arrowStart": (1,0,0),
         "arrowEnd": (0,0,1),
         "dot": (1,1,1),
-        "skeleton": (1,1,1),
+        "skeleton": (0.6,0.6,0.6),
         "brace": (0.8,0.8,0.8)
     }
 

@@ -103,7 +103,8 @@ def drawArrow(d: Drawing, start, end, xf = np.eye(3), color = (1,0,0), stroke_wi
     diff = end - start
 
     # Fix the arrow size to stroke width
-    nDiff = diff / np.linalg.norm(diff)
+    arrowLength = np.linalg.norm(diff)
+    nDiff = diff / arrowLength
 
     start = normToHomo(start)
     end = normToHomo(end)
@@ -114,6 +115,13 @@ def drawArrow(d: Drawing, start, end, xf = np.eye(3), color = (1,0,0), stroke_wi
         [start[0], start[1], 1]
     ]) @ xf
 
+    lineArgs = {
+        "stroke": colorToHex(color),
+        "stroke_width": stroke_width
+    }
+
+    d.append(vectLine([0,0,1] @ xfLine, [1,0,1] @ xfLine, **lineArgs))
+    
     # Rotate arrow
     xfArrow = np.array([
         [ nDiff[0], nDiff[1], 0],
@@ -121,27 +129,26 @@ def drawArrow(d: Drawing, start, end, xf = np.eye(3), color = (1,0,0), stroke_wi
         [        0,        0, 1]
     ])
 
+    # Scale the arrow to reflect the stroke width
     xfArrow @= scaleUniform(stroke_width * 2)
 
-    # Move the arrow to the middle of the line
-    xfArrow @= shift(
-        (start[0] + end[0])/2,
-        (start[1] + end[1])/2
+    # Move arrow to the start of the edge
+    xfArrow @= shift(start[0], start[1]) @ xf
+
+    # Move the arrow by 1/nth of the line
+    numArrows = np.ceil(arrowLength)
+    arrowShift = shift(
+        diff[0]/(numArrows+1),
+        diff[1]/(numArrows+1)
     )
 
-    # Move arrow to proper place
-    xfArrow @= xf
+    lineArgs['stroke_width'] = stroke_width / 1.5
 
-    lineArgs = {
-        "stroke": colorToHex(color),
-        "stroke_width": stroke_width
-    }
-
-    d.append(vectLine([0,0,1] @ xfLine, [1,0,1] @ xfLine, **lineArgs))
-
-    lineArgs['stroke_width'] = stroke_width / 2
-    d.append(vectLine([-0.5, 1, 1] @ xfArrow, [0.5, 0, 1] @ xfArrow, **lineArgs))
-    d.append(vectLine([-0.5,-1, 1] @ xfArrow, [0.5, 0, 1] @ xfArrow, **lineArgs))
+    for _ in range(int(numArrows)):
+        # Move the pointer by one segment
+        xfArrow @= arrowShift
+        d.append(vectLine([-0.5, 1, 1] @ xfArrow, [0.5, 0, 1] @ xfArrow, **lineArgs))
+        d.append(vectLine([-0.5,-1, 1] @ xfArrow, [0.5, 0, 1] @ xfArrow, **lineArgs))
 
 def drawBrace(d: Drawing, width: float = 1, xf: TransformationMatrix = np.eye(3), **kwargs):
     path = draw.Path(fill="none", **kwargs)
@@ -222,10 +229,10 @@ def drawSequence(d: Drawing, sequence: Sequence, vertexCoords, maxSequenceLength
 def drawSkeleton(d: Drawing, vertexCoords, edges: List[Edge], xf: np.ndarray = np.eye(3), palette: HouseTreeDiagramPalette = defaultPalette()):
     for edge in edges:
         start, end = edge
-        start = normToHomo(vertIdxToCoord(start, vertexCoords))
-        end = normToHomo(vertIdxToCoord(end, vertexCoords))
+        start = normToHomo(vertIdxToCoord(start, vertexCoords)) @ xf
+        end = normToHomo(vertIdxToCoord(end, vertexCoords)) @ xf
 
-        d.append(vectLine(start @ xf, end @ xf, color=colorToHex(palette["skeleton"]), stroke_width=0.05))
+        d.append(vectLine(start, end, stroke=colorToHex(palette["skeleton"]), stroke_width=0.01))
 
 class HouseTreeDiagram:
     def __init__(self, houseTree: Node, vertexCoords, graphEdges, invert=False):
@@ -260,18 +267,13 @@ class HouseTreeDiagram:
                     stroke_width = 0.03,
                     stroke = colorToHex(palette["brace"])
                 )
-
-            # d.append(vectLine([0.1,1.5,1] @ xf, [tree[2]-0.1, 1.5, 1] @ xf, stroke="#000000", stroke_width="0.015"))
-            # d.append(vectLine([0.1,1.8,1] @ xf, [0.1, 1.5, 1] @ xf, stroke="#000000", stroke_width="0.015"))
-            # d.append(vectLine([tree[2]-0.1,1.8,1] @ xf, [tree[2]-0.1, 1.5, 1] @ xf, stroke="#000000", stroke_width="0.015"))
-            # d.append(vectRect([0,0,1] @ xf, [tree[2], 1.8, 1] @ xf, stroke="#000000", stroke_width="0.01", fill="none"))
-            
+                
             drawSkeleton(
                 d,
                 self.__vertexCoords,
                 self.__graphEdges,
-                xf,
-                palette
+                xf = shift((tree[2] - 1)/2,0) @ xf,
+                palette = palette
             )
             
             drawSequence(
